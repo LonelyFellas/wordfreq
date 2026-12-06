@@ -32,7 +32,7 @@
 ## 安装
 
 ```bash
-uv sync
+uv sync --locked
 uv run freshfreq --help
 ```
 
@@ -44,6 +44,9 @@ uv run ruff check .
 ```
 
 ## Wikipedia 完整流程
+
+本地试跑可先用仓库自带的小样本验证命令和输出格式。Wikipedia 构建的 `--dry-run` 会查询
+快照元数据，跳过分块下载与构建文件写入。 [自定义语料示例](#统计自定义语料)
 
 ### 一条命令完成可复现构建
 
@@ -83,6 +86,10 @@ data/releases/wikipedia-<snapshot>-frequency.build-manifest.json
 提取大小和峰值磁盘数字只是规划估算，不是硬性上限。不同快照和 n-gram 配置的压缩率、
 不同词条数量会变化，因此应保留额外可用空间。
 
+默认发布 CSV 按快照命名。需要保留不同分块范围或 `--max-ngram` 的结果时，分别指定
+`--output`。提取阶段会复用已有分块文件。修改 `--min-chars` 后要重新提取同一快照时，
+使用单独的 `--data-dir`。
+
 ### 低磁盘流式构建
 
 流式模式会把每个已校验 dump 分块直接解析并累计到持久化 SQLite，不生成提取后的
@@ -117,6 +124,9 @@ uv run freshfreq wikipedia build \
 磁盘有限时，完整快照应使用 unigram。bigram 和 trigram 数据库可能大出数倍。流式模式
 节省空间，但删除原始和提取语料后，如果以后修改分词或清洗规则，就需要重新下载 dump。
 
+流式统计会拒绝 `--max-ngram` 或 `--min-chars` 不同的既有数据库。使用单独的
+`--work-dir`，两组配置都能保持续跑。
+
 ### 1. 查看下载计划
 
 解析最新完成的快照并显示文件，但不执行下载：
@@ -140,7 +150,8 @@ uv run freshfreq wikipedia download \
   --connections 4
 ```
 
-每个文件被划分为八个字节区间，默认最多同时下载四段。未完成的分段会保留，后续运行可以
+每个文件最多划分为八个字节区间，默认每个文件并行四条连接。可恢复的网络故障、限流和
+部分服务端错误按区间重试，每段最多尝试 12 次。未完成的分段会保留，后续运行可以
 继续下载。完成后会使用 Wikimedia 公布的文件大小和 SHA-1 进行校验。
 
 文件保存在：

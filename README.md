@@ -34,7 +34,7 @@ English Wikipedia pipeline.
 ## Installation
 
 ```bash
-uv sync
+uv sync --locked
 uv run freshfreq --help
 ```
 
@@ -46,6 +46,10 @@ uv run ruff check .
 ```
 
 ## Wikipedia workflow
+
+To check the CLI and output format locally, start with the [custom corpus example](#count-a-custom-corpus).
+For a Wikipedia build, a dry run fetches snapshot metadata without downloading dump parts or writing
+build files.
 
 ### One-command reproducible build
 
@@ -90,6 +94,10 @@ The extracted-size and peak-disk figures are planning estimates, not quotas. Kee
 free space because compression ratios and the number of distinct n-grams vary by snapshot and
 configuration.
 
+The default release CSV is named by snapshot. Use a distinct `--output` to keep results for different
+part selections or `--max-ngram` values. The extraction phase reuses existing part files, so use a
+separate `--data-dir` if you change `--min-chars` and need to extract the same snapshot again.
+
 ### Low-disk streaming build
 
 Streaming mode parses one verified dump part directly into a persistent SQLite counter. It does
@@ -111,6 +119,9 @@ The persistent database is stored at
 transaction as its counts. If parsing fails or the process is interrupted, the transaction rolls
 back, the raw file remains, and the part is retried without double counting. Re-running a build
 skips checkpoints whose filename and SHA-1 still match.
+
+The counter rejects an existing database when `--max-ngram` or `--min-chars` differs from the
+stored configuration. Use a separate `--work-dir` to keep both builds resumable.
 
 The streaming dry-run shows a separate disk heuristic:
 
@@ -151,9 +162,10 @@ uv run freshfreq wikipedia download \
   --connections 4
 ```
 
-Each file is split into eight byte ranges. Up to four ranges are downloaded concurrently by
-default. Partial ranges are retained for a later resume. Completed files are checked against the
-size and SHA-1 published by Wikimedia.
+Each file is split into up to eight byte ranges. The default is four concurrent connections per file.
+Retryable network failures, rate limits and selected server errors are retried per range, with up to
+12 attempts. Partial ranges are retained for a later resume. Completed files are checked against
+the size and SHA-1 published by Wikimedia.
 
 Downloads are stored under:
 
